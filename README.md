@@ -159,11 +159,31 @@ Open [the local form](http://127.0.0.1:8080/) and choose a region, province, cit
 
 ```sh
 cargo fmt --all --check
+rustfmt --edition 2024 --check database/migrations/*.rs examples/lookup/tests/migrations/*.rs
+node --check resources/js/address.js
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+python3 -B .github/scripts/check_publication.py
+python3 -B -m unittest discover -s .github/scripts
 ```
 
-The default tests use in-memory SQLite. For a disposable database server, set `ADDRESS_TEST_DATABASE_URL` and run `cargo test --locked -p address-demo --no-default-features --features postgres` or use `--features mysql`. Use the `mariadb://` scheme with MariaDB. Laravel's test runner needs permission to create numbered test databases.
+The default tests use in-memory SQLite. The publication check seeds a temporary SQLite file and compares every row, in insertion order, with checksums calculated from the PHP package. The workflow tests require Python 3.11 or newer.
+
+For a disposable database server, set `ADDRESS_TEST_DATABASE_URL` and run `cargo test --locked -p address-demo --no-default-features --features postgres` or use `--features mysql`. Use the `mariadb://` scheme with MariaDB. Laravel's test runner needs permission to create numbered test databases.
+
+## Releases
+
+Pull requests run CI. Publishing requires a manual dispatch on `main`. Maintainers can verify the initial package locally without uploading it.
+
+```sh
+cargo publish --locked -p laravel-address@0.1.0 --features laravel/database-sqlite --dry-run
+```
+
+The first crates.io release needs a manual upload from a clean commit. Configure [Trusted Publishing](https://crates.io/docs/trusted-publishing) for `yajra/laravel-address-rust`, workflow `publish.yml` and environment `crates-io`. The workflow needs permission to push its version commit to `main`.
+
+For subsequent releases, run **Actions → Publish crate → Run workflow** on `main`. The workflow chooses a version from Conventional Commits since the last published source revision, runs CI, verifies the package, uploads it and creates a matching GitHub Release. A docs-only or CI-only change produces no release.
+
+To recover missing GitHub Releases after an upload, wait for the version to appear in the crates.io index. Run the same workflow with **sync_only** enabled. This skips upload and can create tags and releases for multiple stable, non-yanked versions. It verifies archive checksums and source commits, and stops on conflicting tags.
 
 ## License and source
 

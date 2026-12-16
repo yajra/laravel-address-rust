@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      commit:
+        description: Release commit to check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Workspace checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - name: Test version planning and GitHub release sync
+        run: python3 -B -m unittest discover -s .github/scripts
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Check migrations and browser script
+        run: |
+          rustfmt --edition 2024 --check database/migrations/*.rs examples/lookup/tests/migrations/*.rs
+          node --check resources/js/address.js
+      - name: Verify the complete PSGC import against the PHP package
+        run: python3 -B .github/scripts/check_publication.py
+      - name: Check the library without the demo's view engine
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo test --locked -p laravel-address --features laravel/database-sqlite
+          cargo doc --locked -p laravel-address --no-deps --features laravel/database-sqlite
+          cargo package --locked -p laravel-address --features laravel/database-sqlite
+
+  database:
+    name: Database (${{ matrix.driver }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - driver: postgres
+            feature: postgres
+            user: address
+            image: postgres:17
+            port: 5432
+            health: pg_isready -U address -d address
+          - driver: mysql
+            feature: mysql
+            user: root
+            image: mysql:8.4
+            port: 3306
+            health: mysqladmin ping -h 127.0.0.1
+          - driver: mariadb
+            feature: mysql
+            user: root
+            image: mariadb:11.4
+            port: 3306
+            health: healthcheck.sh --connect --innodb_initialized
+    services:
+      db:
+        image: ${{ matrix.image }}
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        env:
+          POSTGRES_DB: address
+          POSTGRES_USER: address
+          POSTGRES_PASSWORD: testing
+          MYSQL_DATABASE: address
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_ROOT_PASSWORD: testing
+        options: >-
+          --health-cmd "${{ matrix.health }}"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - run: cargo test --locked -p address-demo --no-default-features --features ${{ matrix.feature }}
+        env:
+          ADDRESS_TEST_DATABASE_URL: ${{ matrix.driver }}://${{ matrix.user }}:testing@127.0.0.1:${{ matrix.port }}/address
