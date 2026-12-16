@@ -1,0 +1,30 @@
+[package]
+name = "laravel-address"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Philippine address lookup and PSGC seeding for Laravel for Rust"
+license = "MIT"
+repository = "https://github.com/yajra/laravel-address-rust"
+keywords = ["laravel", "philippines", "psgc", "address"]
+include = ["src/**", "database/**", "resources/**", "build.rs", "README.md", "LICENSE.md"]
+
+[package.metadata.docs.rs]
+features = ["laravel/database-sqlite"]
+
+[workspace]
+members = ["examples/lookup"]
+default-members = [".", "examples/lookup"]
+resolver = "3"
+
+[workspace.dependencies]
+laravel = { package = "laravel-rust", version = "0.3.0", default-features = false }
+serde_json = "1"
+
+[dependencies]
+laravel = { workspace = true, features = ["database"] }
+calamine = { version = "0.40", default-features = false }
+serde = { version = "1", features = ["derive"] }
+
+[profile.dev]
+debug = 0
