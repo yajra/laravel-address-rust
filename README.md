@@ -35,11 +35,11 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-Configure your database and session guard, then run the migrations and seed **once on empty address tables**.
+Configure your database and session guard, then run the application's migrations and seed **once on empty address tables**. From the directory containing the application manifest, run
 
 ```sh
-laravel migrate
-laravel db:seed address
+cargo run -- migrate
+cargo run -- db:seed address
 ```
 
 The importer reads worksheet 4 and inserts 18 regions, 118 province-level entries, 1,655 cities and municipalities including submunicipalities, and 42,010 barangays. Highly urbanized cities and NCR cities and municipalities have their own province-level entries. Select Manila as a province to get its submunicipalities. Duplicate codes fail the import and roll back all four tables.
@@ -140,7 +140,7 @@ use laravel_address::{AddressConfig, Middleware};
 ```
 
 - `middleware` defaults to `Middleware::WebAuth`. Use `Web` for sessions without authentication, `Public` for ungrouped routes, or `Manual` to mount `laravel_address::routes::routes` inside your own group.
-- `publication.path` can point to a local PSGC XLSX file. `publication.sheet` starts at 1. The required headers are `10-digit PSGC`, `Correspondence Code`, `Name`, `Geographic Level` and `City Class`.
+- `publication.path` can point to a local PSGC XLSX file. Select a one-based position with `address.publication.sheet = 4.into()` or an exact name with `address.publication.sheet = "PSGC".into()`. Numeric strings select positions. The required headers are `10-digit PSGC`, `Correspondence Code`, `Name`, `Geographic Level` and `City Class`.
 - `models` maps each level to a compatible table. For example, set `address.models.city = "local_cities"` before migration. This affects the importer, lookups and address relationships. The Rust result types stay the same. Set `migrations = false` when the application manages all four tables.
 - `cache_ttl` defaults to one year because Laravel for Rust requires an expiry. Use `None` to disable caching. Clear the relevant keys after updating data. For example, `laravel::cache::forget("provinces.01").await?` refreshes the next Region I lookup.
 

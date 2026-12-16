@@ -472,13 +472,41 @@ async fn old_input_and_validation_errors_are_escaped(app: Application) {
 }
 
 #[laravel::test(app = public)]
+async fn selects_the_sheet_and_aligns_uneven_rows(_app: Application) -> laravel::Result<()> {
+    // The PHP OpenSpout fixture has a notes tab, then a PSGC sheet without
+    // dimensions. Region I omits its last cell and Region II has one extra.
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/uneven-rows.xlsx");
+    for sheet in [2.into(), "2".into(), "PSGC".into()] {
+        Publication {
+            path: Some(path.clone()),
+            sheet,
+        }
+        .seed(AddressTables::default())
+        .await?;
+        let rows = db::table("regions")
+            .order_by("id")
+            .get::<laravel_address::Region>()
+            .await?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name, "Region I");
+        assert_eq!(rows[0].region_id, "01");
+        assert_eq!(rows[0].code, "0100000000");
+        assert_eq!(rows[1].name, "Region II");
+        assert_eq!(rows[1].correspondence_code, "020000000");
+        db::table("regions").delete().await?;
+    }
+    Ok(())
+}
+
+#[laravel::test(app = public)]
 async fn invalid_worksheets_leave_empty_tables(_app: Application) -> laravel::Result<()> {
     for (sheet, message) in [
         (0, "worksheet 0 does not exist"),
         (1, "Missing PSGC column"),
     ] {
         let publication = Publication {
-            sheet,
+            sheet: sheet.into(),
             ..Default::default()
         };
         let error = publication

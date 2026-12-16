@@ -17,15 +17,38 @@ const PSGC: &[u8] =
 #[derive(Clone, Debug)]
 pub struct Publication {
     pub path: Option<PathBuf>,
-    /// One-based Excel worksheet number.
-    pub sheet: usize,
+    /// One-based Excel worksheet number or exact sheet name.
+    pub sheet: Worksheet,
 }
 
 impl Default for Publication {
     fn default() -> Self {
         Self {
             path: None,
-            sheet: 4,
+            sheet: Worksheet::Number(4),
+        }
+    }
+}
+
+/// Select a worksheet by number or name. Numeric strings such as `"4"`
+/// select a number. Use `Worksheet::Name` for a literal numeric sheet name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Worksheet {
+    Number(usize),
+    Name(String),
+}
+
+impl From<usize> for Worksheet {
+    fn from(number: usize) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<&str> for Worksheet {
+    fn from(sheet: &str) -> Self {
+        match sheet.trim().parse() {
+            Ok(number) => Self::Number(number),
+            Err(_) => Self::Name(sheet.to_owned()),
         }
     }
 }
@@ -44,7 +67,7 @@ impl Publication {
     /// Duplicate codes are errors, including when seeding the same tables twice.
     pub async fn seed(&self, tables: AddressTables) -> Result<()> {
         let path = self.path.clone();
-        let sheet = self.sheet;
+        let sheet = self.sheet.clone();
         let data = laravel::task::spawn_blocking(move || match path {
             Some(path) => read(BufReader::new(File::open(path)?), sheet),
             None => read(Cursor::new(PSGC), sheet),
@@ -95,12 +118,15 @@ impl Dataset {
     }
 }
 
-fn read(input: impl Read + Seek, sheet: usize) -> Result<Dataset> {
+fn read(input: impl Read + Seek, sheet: Worksheet) -> Result<Dataset> {
     let mut workbook = Xlsx::new(input)?;
-    let range = sheet
-        .checked_sub(1)
-        .and_then(|index| workbook.worksheet_range_at(index))
-        .ok_or_else(|| Error::msg(format!("PSGC worksheet {sheet} does not exist")))??;
+    let range = match sheet {
+        Worksheet::Number(number) => number
+            .checked_sub(1)
+            .and_then(|index| workbook.worksheet_range_at(index))
+            .ok_or_else(|| Error::msg(format!("PSGC worksheet {number} does not exist")))??,
+        Worksheet::Name(name) => workbook.worksheet_range(&name)?,
+    };
     let mut rows = range.rows();
     let headers = rows
         .next()
