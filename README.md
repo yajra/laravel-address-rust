@@ -57,7 +57,7 @@ All endpoints use GET. By default they run in the web group with Laravel's `Auth
 | `/api/address/cities/{regionId}/{provinceId}` | `/api/address/cities/01/01028` |
 | `/api/address/barangays/{cityId}` | `/api/address/barangays/0102801` |
 
-Filtered results are sorted by name. A barangay's ten-digit `code` is the value to store in `barangay_id`. The numeric `id` is the database key. Use the public functions in `laravel_address::routes` with Laravel's `route!` macro to generate URLs.
+Filtered results are sorted by name. A barangay's ten-digit `code` is the value to store in `barangay_id`. The numeric `id` is the database key. Use `route!(laravel_address::routes::cities_by_region_and_province, "01", "01028")?` to generate a URL with the configured prefix.
 
 You can also inject the lookup service into your own handlers.
 
@@ -70,7 +70,7 @@ async fn cities(lookup: Inject<AddressLookup>) -> laravel::Result<Json<Vec<City>
 }
 ```
 
-The service also offers `cities_by_region` and `barangays_by_region_province_and_city`. The four Laravel models `Region`, `Province`, `City` and `Barangay` support direct queries on the default tables.
+The service also offers `cities_by_region` and `barangays_by_region_province_and_city`. For writes and pagination, use the four Laravel models `Region`, `Province`, `City` and `Barangay` on the default tables. For example, `Region::query().order_by(Region::id.asc()).paginate(10).await?` returns a page of regions. Direct model operations bypass the lookup cache.
 
 ## Store and format an address
 

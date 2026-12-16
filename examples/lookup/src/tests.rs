@@ -6,8 +6,9 @@ use laravel::{
     model::{self, model},
     testing::prelude::*,
 };
-use laravel_address::{AddressColumns, AddressLookup, AddressTables, Publication, address};
-use serde_json::json;
+use laravel_address::{
+    AddressColumns, AddressLookup, AddressTables, Publication, Region, address, routes,
+};
 
 db::migrations!(fn migrations = "tests/migrations");
 
@@ -241,6 +242,31 @@ async fn publication_and_lookups(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test(app = public)]
+async fn supports_native_model_queries(_app: Application) -> laravel::Result<()> {
+    let region = Region::create()
+        .name("Region I")
+        .code("0100000000")
+        .correspondence_code("010000000")
+        .region_id("01")
+        .await?;
+    let page = Region::query()
+        .order_by(Region::id.asc())
+        .paginate(10)
+        .await?;
+    assert_eq!(page.items()[0].id, region.id);
+    Region::query()
+        .filter(Region::id.eq(region.id))
+        .update()
+        .name("Ilocos Region")
+        .await?;
+    let persisted = Region::find_or_fail(region.id).await?;
+    assert_eq!(persisted.name, "Ilocos Region");
+    persisted.delete().await?;
+    assert_eq!(Region::query().count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test(app = public)]
 async fn caches_collections_until_forgotten(app: Application) -> laravel::Result<()> {
     let url = "/api/address/provinces/01";
     app.get(url).await.assert_exact_json(json!([]));
@@ -271,6 +297,8 @@ fn customized() -> Application {
 
 #[laravel::test(app = customized)]
 async fn uses_the_application_prefix_and_cache_policy(app: Application) -> laravel::Result<()> {
+    let url = route!(routes::cities_by_region_and_province, "01", "01028")?;
+    assert!(url.ends_with("/places/cities/01/01028"), "{url}");
     app.get("/api/address/regions").await.assert_not_found();
     app.get("/places/regions")
         .await
@@ -484,10 +512,7 @@ async fn selects_the_sheet_and_aligns_uneven_rows(_app: Application) -> laravel:
         }
         .seed(AddressTables::default())
         .await?;
-        let rows = db::table("regions")
-            .order_by("id")
-            .get::<laravel_address::Region>()
-            .await?;
+        let rows = db::table("regions").order_by("id").get::<Region>().await?;
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].name, "Region I");
         assert_eq!(rows[0].region_id, "01");

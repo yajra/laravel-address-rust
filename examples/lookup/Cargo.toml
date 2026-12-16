@@ -13,6 +13,3 @@ mysql = ["laravel/database-mysql"]
 [dependencies]
 laravel-address = { path = "../.." }
 laravel = { workspace = true, features = ["minijinja"] }
-
-[dev-dependencies]
-serde_json.workspace = true
