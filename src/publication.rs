@@ -43,10 +43,13 @@ impl Publication {
     /// Read the selected workbook and insert all four levels in one transaction.
     /// Duplicate codes are errors, including when seeding the same tables twice.
     pub async fn seed(&self, tables: AddressTables) -> Result<()> {
-        let data = match &self.path {
-            Some(path) => read(BufReader::new(File::open(path)?), self.sheet)?,
-            None => read(Cursor::new(PSGC), self.sheet)?,
-        };
+        let path = self.path.clone();
+        let sheet = self.sheet;
+        let data = laravel::task::spawn_blocking(move || match path {
+            Some(path) => read(BufReader::new(File::open(path)?), sheet),
+            None => read(Cursor::new(PSGC), sheet),
+        })
+        .await??;
         db::transaction(async move |_| {
             insert(tables.region, &data.regions, Level::Region).await?;
             insert(tables.province, &data.provinces, Level::Province).await?;

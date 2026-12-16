@@ -13,6 +13,7 @@ use crate::{AddressConfig, AddressTables, Barangay, City, Province, Region};
 #[derive(Clone, Debug)]
 pub struct AddressLookup {
     pub(crate) tables: AddressTables,
+    pub(crate) prefix: String,
     ttl: Option<Duration>,
 }
 
@@ -20,6 +21,7 @@ impl AddressLookup {
     pub fn new(config: &AddressConfig) -> Self {
         Self {
             tables: config.models,
+            prefix: config.prefix.clone(),
             ttl: config.cache_ttl,
         }
     }

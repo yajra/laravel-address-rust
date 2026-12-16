@@ -17,6 +17,8 @@
 //! ```
 
 mod config;
+mod fields;
+mod form;
 mod lookup;
 mod models;
 mod publication;
@@ -24,6 +26,8 @@ pub mod routes;
 mod schema;
 
 pub use config::{AddressConfig, AddressTables, Middleware};
+pub use fields::{Address, HasAddress};
+pub use form::AddressForm;
 pub use lookup::AddressLookup;
 pub use models::{Barangay, City, Province, Region};
 pub use publication::{Publication, address};
@@ -52,6 +56,10 @@ impl ServiceProvider for AddressServiceProvider {
             app.migrations().add(migrations());
         }
         app.instance(AddressLookup::new(&config));
+        app.views()
+            .namespace("address", laravel::embed!("resources/views"));
+        app.routing()
+            .assets("address", laravel::embed!("resources/js"));
         routes::register(app.routing(), config);
     }
 }

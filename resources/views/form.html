@@ -1,0 +1,36 @@
+<div data-address-fields data-prefix="{{ address.prefix }}">
+    {% set region_id = old("region_id", address.model.region_id) %}
+    <div class="form-group">
+        <label for="region_id">Region</label>
+        <select id="region_id" name="region_id" class="form-control"
+            {% if error("region_id") %}aria-invalid="true" aria-describedby="region_id_error"{% endif %}>
+            {% for region in address.regions %}
+                <option value="{{ region.region_id }}"{% if region.region_id == region_id %} selected{% endif %}>{{ region.name }}</option>
+            {% endfor %}
+        </select>
+        {% if error("region_id") %}<span id="region_id_error">{{ error("region_id") }}</span>{% endif %}
+    </div>
+    {% for name, label, value in [
+        ("province_id", "Province", address.model.province_id),
+        ("city_id", "City", address.model.city_id),
+        ("barangay_id", "Barangay", address.model.barangay_id)
+    ] %}
+    <div class="form-group">
+        <label for="{{ name }}">{{ label }}</label>
+        <select id="{{ name }}" name="{{ name }}" class="form-control" disabled
+            data-selected="{{ old(name, value) }}"
+            {% if error(name) %}aria-invalid="true" aria-describedby="{{ name }}_error"{% endif %}></select>
+        {% if error(name) %}<span id="{{ name }}_error">{{ error(name) }}</span>{% endif %}
+    </div>
+    {% endfor %}
+    <div class="form-group">
+        <label for="street">Street</label>
+        <input type="text" id="street" name="street" class="form-control" autocomplete="address-line1"
+            value="{{ old('street', address.model.street) }}"
+            {% if error("street") %}aria-invalid="true" aria-describedby="street_error"{% endif %}>
+        {% if error("street") %}<span id="street_error">{{ error("street") }}</span>{% endif %}
+    </div>
+    <span role="status" data-address-status></span>
+    <button type="button" data-address-retry hidden>Try again</button>
+</div>
+<script type="module" src="{{ vendor_asset('address', 'address.js') }}"></script>

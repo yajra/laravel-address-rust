@@ -72,6 +72,58 @@ async fn cities(lookup: Inject<AddressLookup>) -> laravel::Result<Json<Vec<City>
 
 The service also offers `cities_by_region` and `barangays_by_region_province_and_city`. The four Laravel models `Region`, `Province`, `City` and `Barangay` support direct queries on the default tables.
 
+## Store and format an address
+
+In an application migration, import `laravel_address::AddressColumns` and call `table.address()` in the table builder. It adds a nullable `street` and four indexed, nullable string columns. To remove them, use `table.drop_address()` in an alter migration. See the [office migration](https://github.com/yajra/laravel-address-rust/blob/main/examples/lookup/tests/migrations/2026_01_01_000002_create_offices.rs).
+
+Embed the fields without a column prefix and implement `HasAddress` on your Laravel model.
+
+```rust
+use laravel::model::model;
+use laravel_address::{Address, HasAddress};
+
+#[model]
+pub struct Office {
+    pub id: i64,
+    #[embed(prefix = "")]
+    pub location: Address,
+}
+
+impl HasAddress for Office {
+    fn address_fields(&self) -> &Address {
+        &self.location
+    }
+}
+```
+
+Use `office.region().await?`, `office.province().await?`, `office.city().await?` and `office.barangay().await?` to load the related models. Missing matches return `None`. Calling `office.address().await?` formats the street, barangay, city and province just like the PHP accessor, including the separators when a field is missing.
+
+## Cascading form
+
+For HTML forms, enable the `minijinja` feature on the application's `laravel` dependency. In the handler, pass either a saved model or an empty `Address` to the lookup service.
+
+```rust
+use laravel::{prelude::*, view::View};
+use laravel_address::{Address, AddressLookup};
+
+async fn edit(lookup: Inject<AddressLookup>) -> laravel::Result<View> {
+    let address = lookup.form(&Address::default()).await?;
+    Ok(view("office", data! { address }))
+}
+```
+
+Include the partial once inside your page's form.
+
+```html
+<form method="post" action="/offices">
+    {{ csrf_field() }}
+    {% include "address::form" %}
+    <button type="submit">Save</button>
+</form>
+```
+
+The embedded JavaScript loads each dependent list from the configured endpoints. Laravel's old input takes precedence over the saved values. The partial displays field errors. Parse submitted fields with `let location: Address = request.parse()?;` and apply your application's validation rules before saving.
+
 ## Configuration
 
 Override the fields you need in the application builder. The example below exposes the lookups to guests in the web group.
@@ -89,7 +141,7 @@ use laravel_address::{AddressConfig, Middleware};
 
 - `middleware` defaults to `Middleware::WebAuth`. Use `Web` for sessions without authentication, `Public` for ungrouped routes, or `Manual` to mount `laravel_address::routes::routes` inside your own group.
 - `publication.path` can point to a local PSGC XLSX file. `publication.sheet` starts at 1. The required headers are `10-digit PSGC`, `Correspondence Code`, `Name`, `Geographic Level` and `City Class`.
-- `models` maps each level to a compatible table. For example, set `address.models.city = "local_cities"` before migration. Set `migrations = false` when the application manages all four tables.
+- `models` maps each level to a compatible table. For example, set `address.models.city = "local_cities"` before migration. This affects the importer, lookups and address relationships. The Rust result types stay the same. Set `migrations = false` when the application manages all four tables.
 - `cache_ttl` defaults to one year because Laravel for Rust requires an expiry. Use `None` to disable caching. Clear the relevant keys after updating data. For example, `laravel::cache::forget("provinces.01").await?` refreshes the next Region I lookup.
 
 ## Local example
@@ -101,7 +153,7 @@ cargo run --locked -p address-demo -- migrate --seeder address
 SERVER_PORT=8080 cargo run --locked -p address-demo
 ```
 
-The app listens on loopback and permits guest lookups. In another terminal, run `curl http://127.0.0.1:8080/api/address/cities/01028`. Reuse the database on subsequent starts by skipping the seed command.
+Open [the local form](http://127.0.0.1:8080/) and choose a region, province, city and barangay. Preview the formatted address or try `curl http://127.0.0.1:8080/api/address/cities/01028` in another terminal. The demo listens on loopback and permits guest lookups. Reuse the database on subsequent starts by skipping the seed command.
 
 ## Checks
 

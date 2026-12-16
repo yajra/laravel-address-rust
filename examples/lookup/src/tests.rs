@@ -244,9 +244,12 @@ async fn publication_and_lookups(app: Application) -> laravel::Result<()> {
 async fn caches_collections_until_forgotten(app: Application) -> laravel::Result<()> {
     let url = "/api/address/provinces/01";
     app.get(url).await.assert_exact_json(json!([]));
-    db::table("provinces").insert(db::values! {
-        code: "0102800000", province_id:"01028",name:"Ilocos Norte",region_id:"01",correspondence_code:"012800000",
-    }).await?;
+    db::table("provinces")
+        .insert(db::values! {
+            code: "0102800000", province_id: "01028", name: "Ilocos Norte",
+            region_id: "01", correspondence_code: "012800000",
+        })
+        .await?;
     app.get(url).await.assert_exact_json(json!([]));
     cache::forget("provinces.01").await?;
     app.get(url)
@@ -279,9 +282,12 @@ async fn uses_the_application_prefix_and_cache_policy(app: Application) -> larav
 
 #[laravel::test(app = public)]
 async fn late_duplicate_rolls_back_the_entire_import(_app: Application) -> laravel::Result<()> {
-    db::table("barangays").insert(db::values! {
-        code:"1999908010", correspondence_code:"124712034", name:"Existing", region_id:"19", province_id:"19999",city_id:"1999908",
-    }).await?;
+    db::table("barangays")
+        .insert(db::values! {
+            code: "1999908010", correspondence_code: "124712034", name: "Existing",
+            region_id: "19", province_id: "19999", city_id: "1999908",
+        })
+        .await?;
     let error = Publication::default()
         .seed(AddressTables::default())
         .await
@@ -332,4 +338,230 @@ async fn adds_and_removes_address_columns(_app: Application) -> laravel::Result<
         .collect();
     assert_eq!(names, ["id", "email", "password", "remember_token"]);
     Ok(())
+}
+
+#[model]
+pub struct Office {
+    pub id: i64,
+    #[embed(prefix = "")]
+    pub location: Address,
+}
+
+impl HasAddress for Office {
+    fn address_fields(&self) -> &Address {
+        &self.location
+    }
+}
+
+#[laravel::test(app = public)]
+async fn resolves_an_application_models_address(app: Application) -> laravel::Result<()> {
+    app.seed(address).await;
+    let fields = Address {
+        street: Some("12 Main & Broad".into()),
+        barangay_id: Some("0102801001".into()),
+        city_id: Some("0102801".into()),
+        province_id: Some("01028".into()),
+        region_id: Some("01".into()),
+    };
+    let office = Office::create().location(fields.clone()).await?;
+    let office = Office::find_or_fail(office.id).await?;
+    assert_eq!(office.location, fields);
+    assert_eq!(
+        office.region().await?.unwrap().name,
+        "Region I (Ilocos Region)"
+    );
+    assert_eq!(office.province().await?.unwrap().name, "Ilocos Norte");
+    assert_eq!(office.city().await?.unwrap().name, "Adams");
+    assert_eq!(office.barangay().await?.unwrap().code, "0102801001");
+    assert_eq!(
+        office.address().await?,
+        "12 Main & Broad Adams, Adams, Ilocos Norte"
+    );
+
+    let missing = Address {
+        street: Some("Unit A".into()),
+        barangay_id: Some("bad".into()),
+        ..Address::default()
+    };
+    assert!(missing.barangay().await?.is_none());
+    assert_eq!(missing.address().await?, "Unit A , , ");
+    assert_eq!(Address::default().address().await?, " , , ");
+    Ok(())
+}
+
+#[laravel::test(app = public)]
+async fn form_and_preview_use_the_package_views_and_assets(
+    app: Application,
+) -> laravel::Result<()> {
+    app.seed(address).await;
+    let form = app.get("/").await;
+    form.assert_ok()
+        .assert_see_html(r#"data-prefix="/api/address""#)
+        .assert_see_html(r#"<option value="01">Region I (Ilocos Region)</option>"#)
+        .assert_see_html("/vendor/address/address.js?id=");
+    app.get("/vendor/address/address.js")
+        .await
+        .assert_ok()
+        .assert_see_html("new Option(");
+
+    let response = app
+        .post("/")
+        .form([
+            ("region_id", "13"),
+            ("province_id", "13806"),
+            ("city_id", "1380609"),
+            ("barangay_id", "1380609004"),
+            ("street", "12 <Broad> & Luna"),
+        ])
+        .await;
+    response
+        .assert_ok()
+        .assert_see_html(r#"<option value="13" selected>"#)
+        .assert_see_html(r#"data-selected="13806""#)
+        .assert_see_html(r#"data-selected="1380609""#)
+        .assert_see_html(r#"data-selected="1380609004""#)
+        .assert_see_html("12 &lt;Broad&gt; &amp; Luna Barangay 657, Intramuros, City of Manila")
+        .assert_dont_see_html("<Broad>");
+    Ok(())
+}
+
+fn invalid_form() -> Application {
+    builder()
+        .with_config(|config, _| {
+            config.section_mut::<AddressConfig>().prefix = "/locations/".into();
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.post(
+                    "/invalid",
+                    |lookup: Inject<AddressLookup>, request: Request| async move {
+                        let saved = Address {
+                            street: Some("Old street".into()),
+                            city_id: Some("0102801".into()),
+                            ..Default::default()
+                        };
+                        let address = lookup.form(&saved).await?;
+                        let errors = laravel::validation::InvalidInput::new()
+                            .with("street", "Enter <street>");
+                        Ok::<_, laravel::Error>(
+                            view("address::form", data! { address })
+                                .with_errors(errors)
+                                .with_input(&request),
+                        )
+                    },
+                );
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = invalid_form)]
+async fn old_input_and_validation_errors_are_escaped(app: Application) {
+    app.post("/invalid")
+        .form([("city_id", "1380609"), ("street", "New <street>")])
+        .await
+        .assert_ok()
+        .assert_see_html(r#"data-prefix="/locations""#)
+        .assert_see_html(r#"data-selected="1380609""#)
+        .assert_see_html(r#"value="New &lt;street&gt;""#)
+        .assert_see_html(r#"aria-describedby="street_error""#)
+        .assert_see_html("Enter &lt;street&gt;")
+        .assert_dont_see_html("Old street")
+        .assert_dont_see_html("0102801")
+        .assert_dont_see_html("<street>");
+}
+
+#[laravel::test(app = public)]
+async fn invalid_worksheets_leave_empty_tables(_app: Application) -> laravel::Result<()> {
+    for (sheet, message) in [
+        (0, "worksheet 0 does not exist"),
+        (1, "Missing PSGC column"),
+    ] {
+        let publication = Publication {
+            sheet,
+            ..Default::default()
+        };
+        let error = publication
+            .seed(AddressTables::default())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(message), "{error:#}");
+    }
+    for table in ["regions", "provinces", "cities", "barangays"] {
+        assert_eq!(db::table(table).count().await?, 0);
+    }
+    Ok(())
+}
+
+// Use a fresh database for migrations that differ from the shared test schema.
+#[cfg(feature = "sqlite")]
+mod custom_schema {
+    use super::*;
+    use std::path::Path;
+
+    fn remapped() -> Application {
+        builder()
+            .with_env("DATABASE_URL", "sqlite::memory:")
+            .with_config(|config, _| {
+                let settings = config.section_mut::<AddressConfig>();
+                settings.models.city = "ph_cities";
+                settings.publication.path = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                    "../../database/seeders/publication/PSGC-1Q-2026-Publication-Datafile.xlsx",
+                ));
+                settings.middleware = Middleware::Manual;
+                settings.prefix = "/districts".into();
+            })
+            .with_routing(|routing, _| {
+                routing.web(|route| {
+                    route
+                        .prefix("/districts")
+                        .group(laravel_address::routes::routes);
+                });
+            })
+            .create()
+    }
+
+    #[laravel::test(app = remapped)]
+    async fn uses_configured_tables_workbook_and_route_group(
+        app: Application,
+    ) -> laravel::Result<()> {
+        app.seed(address).await;
+        let db = db::default_connection()?;
+        assert!(!db.schema().has_table("cities").await?);
+        assert_eq!(db::table("ph_cities").count().await?, 1655);
+        app.get("/api/address/cities/01028")
+            .await
+            .assert_not_found();
+        app.get("/districts/cities/01028")
+            .await
+            .assert_ok()
+            .assert_json_path("0.name", "Adams");
+        assert!(cache::has("ph_cities:cities.01028").await?);
+        assert!(!cache::has("cities.01028").await?);
+        let location = Address {
+            city_id: Some("0102801".into()),
+            ..Default::default()
+        };
+        assert_eq!(location.city().await?.unwrap().name, "Adams");
+        Ok(())
+    }
+
+    fn managed() -> Application {
+        builder()
+            .with_env("DATABASE_URL", "sqlite::memory:")
+            .with_config(|config, _| {
+                config.section_mut::<AddressConfig>().migrations = false;
+            })
+            .create()
+    }
+
+    #[laravel::test(app = managed)]
+    async fn lets_applications_own_the_schema(_app: Application) -> laravel::Result<()> {
+        let db = db::default_connection()?;
+        assert!(db.schema().has_table("offices").await?);
+        for table in ["regions", "provinces", "cities", "barangays"] {
+            assert!(!db.schema().has_table(table).await?);
+        }
+        Ok(())
+    }
 }
