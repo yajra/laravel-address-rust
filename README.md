@@ -7,15 +7,15 @@ This is the Rust port of [yajra/laravel-address](https://github.com/yajra/larave
 
 ## Install
 
-Use the Git dependency until the first crates.io release. Keep your application's existing Laravel dependency and database driver. A minimal SQLite application uses the following entries.
+Add [`laravel-address`](https://crates.io/crates/laravel-address) to your application's `Cargo.toml`. Keep your existing Laravel dependency and database driver. A minimal SQLite application uses the following entries.
 
 ```toml
 [dependencies]
 laravel = { package = "laravel-rust", version = "0.3", default-features = false, features = ["database-sqlite"] }
-laravel-address = { git = "https://github.com/yajra/laravel-address-rust.git", branch = "main" }
+laravel-address = "0.1"
 ```
 
-Choose `database-postgres` for PostgreSQL or `database-mysql` for MySQL and MariaDB. The address crate leaves driver selection to the application.
+Choose `database-postgres` for PostgreSQL or `database-mysql` for MySQL and MariaDB. The address crate leaves driver selection to the application. See the [API documentation](https://docs.rs/laravel-address/latest/laravel_address/) for the available models, handlers and configuration.
 
 Register the provider and make the package seeder discoverable in your application builder.
 
@@ -173,15 +173,15 @@ For a disposable database server, set `ADDRESS_TEST_DATABASE_URL` and run `cargo
 
 ## Releases
 
-Pull requests run CI. Publishing requires a manual dispatch on `main`. Maintainers can verify the initial package locally without uploading it.
+Pull requests run CI. Publishing requires a manual dispatch on `main`. Maintainers can verify the package locally without uploading it.
 
 ```sh
-cargo publish --locked -p laravel-address@0.1.0 --features laravel/database-sqlite --dry-run
+cargo publish --locked -p laravel-address --features laravel/database-sqlite --dry-run
 ```
 
-The first crates.io release needs a manual upload from a clean commit. Configure [Trusted Publishing](https://crates.io/docs/trusted-publishing) for `yajra/laravel-address-rust`, workflow `publish.yml` and environment `crates-io`. The workflow needs permission to push its version commit to `main`.
+The release workflow requires [Trusted Publishing](https://crates.io/docs/trusted-publishing) for `yajra/laravel-address-rust`, workflow `publish.yml` and environment `crates-io`. The workflow needs permission to push its version commit to `main`.
 
-For subsequent releases, run **Actions → Publish crate → Run workflow** on `main`. The workflow chooses a version from Conventional Commits since the last published source revision, runs CI, verifies the package, uploads it and creates a matching GitHub Release. A docs-only or CI-only change produces no release.
+Run **Actions → Publish crate → Run workflow** on `main`. The workflow chooses a version from Conventional Commits since the last published source revision, runs CI, verifies the package, uploads it and creates a matching GitHub Release. A docs-only or CI-only change produces no release.
 
 To recover missing GitHub Releases after an upload, wait for the version to appear in the crates.io index. Run the same workflow with **sync_only** enabled. This skips upload and can create tags and releases for multiple stable, non-yanked versions. It verifies archive checksums and source commits, and stops on conflicting tags.
 
