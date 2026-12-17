@@ -3,16 +3,16 @@
 Look up Philippine regions, provinces, cities and barangays from your own database.
 The package includes the **Philippine Statistics Authority (PSA)** [Philippine Standard Geographic Code](https://psa.gov.ph/classification/psgc/) workbook for the first quarter of 2026. No remote API is required.
 
-This is the Rust port of [yajra/laravel-address](https://github.com/yajra/laravel-address/tree/c44c86a83b1a8dd03f4c5d2bf2af52de0380d8a1). It targets Laravel for Rust 0.3 and Rust 1.99 or newer.
+This is the Rust port of [yajra/laravel-address](https://github.com/yajra/laravel-address/tree/c44c86a83b1a8dd03f4c5d2bf2af52de0380d8a1). It requires Rust 1.99 or newer.
 
 ## Install
 
-Add [`laravel-address`](https://crates.io/crates/laravel-address) to your application's `Cargo.toml`. Keep your existing Laravel dependency and database driver. A minimal SQLite application uses the following entries.
+Add [`laravel-address`](https://crates.io/crates/laravel-address) to your application's `Cargo.toml`. Use `laravel-address` 0.2.x with Laravel 0.4.x. For Laravel 0.3.x, keep `laravel-address` at 0.1.x. Keep your existing database driver. A minimal SQLite application uses the following entries.
 
 ```toml
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.3", default-features = false, features = ["database-sqlite"] }
-laravel-address = "0.1"
+laravel = { package = "laravel-rust", version = "0.4", default-features = false, features = ["database-sqlite"] }
+laravel-address = "0.2"
 ```
 
 Choose `database-postgres` for PostgreSQL or `database-mysql` for MySQL and MariaDB. The address crate leaves driver selection to the application. See the [API documentation](https://docs.rs/laravel-address/latest/laravel_address/) for the available models, handlers and configuration.
