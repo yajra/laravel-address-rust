@@ -7,11 +7,11 @@ This is the Rust port of [yajra/laravel-address](https://github.com/yajra/larave
 
 ## Install
 
-Add [`laravel-address`](https://crates.io/crates/laravel-address) to your application's `Cargo.toml`. Use `laravel-address` 0.2.x with Laravel 0.4.x. For Laravel 0.3.x, keep `laravel-address` at 0.1.x. Keep your existing database driver. A minimal SQLite application uses the following entries.
+Add [`laravel-address`](https://crates.io/crates/laravel-address) to your application's `Cargo.toml`. Use `laravel-address` 0.2.x with Laravel 0.5.x. For Laravel 0.3.x, keep `laravel-address` at 0.1.x. Keep your existing database driver. A minimal SQLite application uses the following entries.
 
 ```toml
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.4", default-features = false, features = ["database-sqlite"] }
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database-sqlite"] }
 laravel-address = "0.2"
 ```
 
